@@ -87,3 +87,44 @@ $$\text{Occupancy} = \frac{\text{Active Blocks/SM} \times \text{Warps/Block}}{48
    - Warm up first, then average 50–100 iterations using `cudaEventRecord` + `cudaEventElapsedTime` (avoiding CPU-side launch/sync noise).
 4. **Inspect bottlenecks in Nsight Compute (`ncu`)**:
    - Check **Achieved Occupancy**, **Memory Throughput (%)**, and **Register / Shared Memory per Thread**. If register pressure limits occupancy, try `128` threads/block or `__launch_bounds__(256)`.
+
+---
+
+## 6. Registers per Thread (`regs/thread`)
+
+- **Register width**: Every GPU general-purpose register is **32 bits (4 bytes)**.
+  - `int` / `float` = **1 register**
+  - `double` / `int64_t` / 64-bit pointers (`const int *a`) = **2 registers**
+- **Compiler allocation, not 1-to-1 with variables**: `ptxas` allocates registers for *simultaneously live values*, reusing registers once a variable goes out of scope, while also using registers for hidden address math (`a + tid`), inlined `__device__` calls, and unrolled loops.
+- **Debug (`-G`) vs. Release**: `-G` disables optimizations and uses many more registers than `Release` / `RelWithDebInfo`.
+- **Spilling**: Exceeding `255` registers/thread (or a `__launch_bounds__` cap) spills excess values to slow local memory.
+- **Inspecting with `-Xptxas=-v`** (enabled in [CMakeLists.txt](../CMakeLists.txt)):
+  ```text
+  ptxas info    : Function properties for _Z3addPKiS0_Pii
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 12 registers, used 0 barriers, 380 bytes cmem[0]
+  ```
+
+---
+
+## 7. Why `1 << 22` and `128` vs. `256` Threads/Block
+
+- **`1 << 22` ($2^{22} = 4{,}194{,}304$)**: Bitwise left shift by 22 gives $4{,}194{,}304$ elements ($\times 4\text{ bytes} = 16\text{ MiB}$), which divides evenly by `256` ($2^8$) into `16,384` blocks with no tail block.
+- **Does `128` threads/block halve the waves?** **No.**
+  - At `128` threads/block, `12` blocks/SM × `68` SMs = `816` concurrent blocks/wave, **but** total blocks launched also doubles (`4,194,304 / 128 = 32,768` blocks).
+  - `32,768 / 816 ≈ 40.16` waves — identical to `256` threads/block (`16,384 / 408 ≈ 40.16`), because both keep `1,536` threads/SM (`104,448` total) resident.
+  - `128` and `256` perform nearly identically for `add_loop_gpu`; `128` helps mainly when register/shared-memory pressure limits larger blocks, while `256` can reduce overhead in `__shared__` reductions.
+
+---
+
+## 8. CUDA Cores vs. Memory Bandwidth & More SMs vs. More Cores
+
+### When Do CUDA Cores Limit Performance?
+On the RTX 3080 (**29.8 TFLOPS** FP32 across 8,704 cores, **760 GB/s** VRAM):
+$$\text{Balance Point} = \frac{29{,}800\text{ GFLOP/s}}{760\text{ GB/s}} \approx \mathbf{39\text{ ops / byte}}$$
+
+- **Memory-bound ($< 39\text{ ops/byte}$)** — e.g., `add_loop_gpu` (`1` op / `12` bytes = `0.083` ops/byte): CUDA cores wait on VRAM; more CUDA cores will not speed it up—only higher memory bandwidth or better data reuse helps.
+- **Compute-bound ($\ge 39\text{ ops/byte}$)** — e.g., dense GEMM, N-body physics, ray tracing: total CUDA cores (and Tensor Cores) directly determine throughput.
+
+### More SMs vs. More CUDA Cores per SM
+Within a generation (e.g., Ampere `sm_86` with 128 cores/SM), more CUDA cores come from **more SMs**. Scaling via **more SMs** is generally stronger because each SM adds warp schedulers, `+65,536` registers, `+100 KB` shared memory/L1, and `+1,536` resident threads to hide memory latency.
