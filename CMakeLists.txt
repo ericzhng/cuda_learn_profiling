@@ -18,6 +18,7 @@ set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 option(ENABLE_CUDA_LINEINFO "Embed CUDA line info in non-Debug builds for profiling" ON)
 
 find_package(CUDAToolkit REQUIRED)
+find_package(OpenMP)
 
 # Device debug symbols (-G) in Debug; -lineinfo in Release/RelWithDebInfo for profiling
 add_compile_options(
@@ -71,6 +72,15 @@ target_include_directories(cuda_common INTERFACE
 target_link_libraries(cuda_common INTERFACE extern_gl)
 if(TARGET CUDA::nvtx3)
     target_link_libraries(cuda_common INTERFACE CUDA::nvtx3)
+endif()
+if(OpenMP_CXX_FOUND)
+    target_compile_options(cuda_common INTERFACE
+        $<$<COMPILE_LANGUAGE:CXX>:${OpenMP_CXX_FLAGS}>
+        $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<BOOL:${MSVC}>>:-Xcompiler=${OpenMP_CXX_FLAGS}>
+    )
+    if(NOT MSVC)
+        target_link_libraries(cuda_common INTERFACE OpenMP::OpenMP_CXX)
+    endif()
 endif()
 
 add_subdirectory(src)

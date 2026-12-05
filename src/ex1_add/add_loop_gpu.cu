@@ -19,6 +19,9 @@
 #include <nvtx3/nvtx3.hpp>
 #include <string>
 #include <vector>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 constexpr int N = 1 << 22;  // ~4.19M elements (~16.78 MB per array)
 constexpr int BENCH_ITERS = 100;
@@ -166,27 +169,22 @@ static float benchmark_block_sizes( int n, int iters, bool perBlockWarmup ) {
     return bestMs;
 }
 
-static void benchmark_cpu( int n, int iters, float gpuBestMs ) {
-    nvtx3::scoped_range cpu_range("CPU Benchmark");
+template <typename Func>
+static double time_cpu_add( const char *label, int n, int iters, float gpuBestMs, Func &&add_fn ) {
+    nvtx3::scoped_range cpu_range(label);
     std::vector<int> a(n), b(n), c(n);
     for (int i = 0; i < n; i++) {
         a[i] = -i;
         b[i] = i * i;
     }
 
-    auto add_cpu = [&]( void ) {
-        for (int i = 0; i < n; i++) {
-            c[i] = a[i] + b[i];
-        }
-    };
-
     // Warm-up pass
-    add_cpu();
+    add_fn( a.data(), b.data(), c.data(), n );
 
     volatile int sink = 0;
     auto t0 = std::chrono::steady_clock::now();
     for (int iter = 0; iter < iters; iter++) {
-        add_cpu();
+        add_fn( a.data(), b.data(), c.data(), n );
         sink = c[n - 1];
     }
     auto t1 = std::chrono::steady_clock::now();
@@ -197,10 +195,35 @@ static void benchmark_cpu( int n, int iters, float gpuBestMs ) {
     double total_gb = (3.0 * static_cast<double>(n) * sizeof(int)) / 1e9;
     double bwGBs = total_gb / (avgMs / 1000.0);
 
-    printf( "\n--- CPU vs GPU Comparison (%d iterations, N=%d) ---\n", iters, n );
-    printf( "  CPU (single-thread) | avg=%.4f ms | bw=%.1f GB/s\n", avgMs, bwGBs );
-    printf( "  GPU (best kernel)   | avg=%.4f ms | speedup=%.1fx\n",
-            gpuBestMs, avgMs / gpuBestMs );
+    printf( "  %-24s | avg=%.4f ms | bw=%.1f GB/s | gpu_speedup=%.1fx\n",
+            label, avgMs, bwGBs, avgMs / gpuBestMs );
+    return avgMs;
+}
+
+static void benchmark_cpu( int n, int iters, float gpuBestMs ) {
+    time_cpu_add( "CPU (single-thread)", n, iters, gpuBestMs,
+        []( const int *a, const int *b, int *c, int count ) {
+            for (int i = 0; i < count; i++) {
+                c[i] = a[i] + b[i];
+            }
+        } );
+}
+
+static void benchmark_cpu_openmp( int n, int iters, float gpuBestMs ) {
+#ifdef _OPENMP
+    char label[48];
+    snprintf( label, sizeof(label), "CPU (OpenMP %d threads)", omp_get_max_threads() );
+    time_cpu_add( label, n, iters, gpuBestMs,
+        []( const int *a, const int *b, int *c, int count ) {
+            #pragma omp parallel for schedule(static)
+            for (int i = 0; i < count; i++) {
+                c[i] = a[i] + b[i];
+            }
+        } );
+#else
+    (void)n; (void)iters; (void)gpuBestMs;
+    printf( "  CPU (OpenMP)             | skipped (_OPENMP not enabled)\n" );
+#endif
 }
 
 int main( int argc, char **argv ) {
@@ -239,8 +262,13 @@ int main( int argc, char **argv ) {
     const int iters = ncuMode ? 1 : BENCH_ITERS;
     float gpuBestMs = benchmark_block_sizes( N, iters, !ncuMode );
 
-    // 4. CPU single-thread addition benchmark vs. best GPU kernel
+    // 4. CPU single-thread & OpenMP parallel benchmarks vs. best GPU kernel
+    printf( "\n--- CPU vs GPU Comparison (%d iterations, N=%d) ---\n", iters, N );
+    printf( "  %-24s | avg=%.4f ms | bw=%.1f GB/s | gpu_speedup=1.0x\n",
+            "GPU (best kernel)", gpuBestMs,
+            (3.0 * static_cast<double>(N) * sizeof(int) / 1e9) / (gpuBestMs / 1000.0) );
     benchmark_cpu( N, iters, gpuBestMs );
+    benchmark_cpu_openmp( N, iters, gpuBestMs );
 
     return 0;
 }
