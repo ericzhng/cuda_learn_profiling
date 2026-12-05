@@ -20,7 +20,6 @@
 #include <vector>
 
 constexpr int N = 1 << 22;  // ~4.19M elements (~16.78 MB per array)
-constexpr int THREADS_PER_BLOCK = 256;
 
 __global__ void add( const int *a, const int *b, int *c, int n ) {
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
@@ -43,7 +42,7 @@ static void warmup_cuda( void ) {
     HANDLE_ERROR( cudaFree( d_tmp ) );
 }
 
-static void run_vector_add( const char *mode, int *h_a, int *h_b, int *h_c, int n ) {
+static void run_vector_add( const char *mode, int *h_a, int *h_b, int *h_c, int n, int blockSize ) {
     nvtx3::scoped_range mode_range(mode);
     const size_t bytes = static_cast<size_t>(n) * sizeof(int);
     int *dev_a = nullptr, *dev_b = nullptr, *dev_c = nullptr;
@@ -71,8 +70,8 @@ static void run_vector_add( const char *mode, int *h_a, int *h_b, int *h_c, int 
 
     {
         nvtx3::scoped_range r(std::string("Kernel: add (") + mode + ")");
-        const int blocks = (n + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
-        add<<<blocks, THREADS_PER_BLOCK>>>( dev_a, dev_b, dev_c, n );
+        const int blocks = (n + blockSize - 1) / blockSize;
+        add<<<blocks, blockSize>>>( dev_a, dev_b, dev_c, n );
         HANDLE_ERROR( cudaGetLastError() );
         HANDLE_ERROR( cudaDeviceSynchronize() );
     }
@@ -107,10 +106,16 @@ static void run_vector_add( const char *mode, int *h_a, int *h_b, int *h_c, int 
 int main( void ) {
     warmup_cuda();
 
+    int minGridSize = 0, blockSize = 0, activeBlocksPerSM = 0;
+    HANDLE_ERROR( cudaOccupancyMaxPotentialBlockSize( &minGridSize, &blockSize, add, 0, 0 ) );
+    HANDLE_ERROR( cudaOccupancyMaxActiveBlocksPerMultiprocessor( &activeBlocksPerSM, add, blockSize, 0 ) );
+    printf( "Occupancy API selected blockSize=%d, minGridSize=%d, activeBlocksPerSM=%d\n",
+            blockSize, minGridSize, activeBlocksPerSM );
+
     // 1. Pageable host memory (std::vector)
     {
         std::vector<int> a(N), b(N), c(N);
-        run_vector_add( "Pageable", a.data(), b.data(), c.data(), N );
+        run_vector_add( "Pageable", a.data(), b.data(), c.data(), N, blockSize );
     }
 
     // 2. Pinned (page-locked) host memory (cudaMallocHost)
@@ -122,7 +127,7 @@ int main( void ) {
         HANDLE_ERROR( cudaMallocHost( (void**)&b, bytes ) );
         HANDLE_ERROR( cudaMallocHost( (void**)&c, bytes ) );
 
-        run_vector_add( "Pinned", a, b, c, N );
+        run_vector_add( "Pinned", a, b, c, N, blockSize );
 
         HANDLE_ERROR( cudaFreeHost( a ) );
         HANDLE_ERROR( cudaFreeHost( b ) );
