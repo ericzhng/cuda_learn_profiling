@@ -15,51 +15,80 @@
 
 
 #include "../common/book.h"
+#include <nvtx3/nvtx3.hpp>
+#include <vector>
 
-#define N   10
+constexpr int N = 1 << 22;  // ~4.19M elements (~16 MB per array) for measurable profiling
+constexpr int THREADS_PER_BLOCK = 256;
 
-__global__ void add( int *a, int *b, int *c ) {
-    int tid = blockIdx.x;    // this thread handles the data at its thread id
-    if (tid < N)
+__global__ void add( const int *a, const int *b, int *c, int n ) {
+    int tid = blockIdx.x * blockDim.x + threadIdx.x;
+    if (tid < n) {
         c[tid] = a[tid] + b[tid];
+    }
 }
 
 int main( void ) {
-    int a[N], b[N], c[N];
-    int *dev_a, *dev_b, *dev_c;
+    nvtx3::scoped_range app_range("add_loop_gpu");
 
-    // allocate the memory on the GPU
-    HANDLE_ERROR( cudaMalloc( (void**)&dev_a, N * sizeof(int) ) );
-    HANDLE_ERROR( cudaMalloc( (void**)&dev_b, N * sizeof(int) ) );
-    HANDLE_ERROR( cudaMalloc( (void**)&dev_c, N * sizeof(int) ) );
+    const size_t bytes = static_cast<size_t>(N) * sizeof(int);
+    std::vector<int> a(N), b(N), c(N);
+    int *dev_a = nullptr, *dev_b = nullptr, *dev_c = nullptr;
 
-    // fill the arrays 'a' and 'b' on the CPU
-    for (int i=0; i<N; i++) {
-        a[i] = -i;
-        b[i] = i * i;
+    {
+        nvtx3::scoped_range r("Host Init");
+        for (int i = 0; i < N; i++) {
+            a[i] = -i;
+            b[i] = i * i;
+        }
     }
 
-    // copy the arrays 'a' and 'b' to the GPU
-    HANDLE_ERROR( cudaMemcpy( dev_a, a, N * sizeof(int),
-                              cudaMemcpyHostToDevice ) );
-    HANDLE_ERROR( cudaMemcpy( dev_b, b, N * sizeof(int),
-                              cudaMemcpyHostToDevice ) );
-
-    add<<<N,1>>>( dev_a, dev_b, dev_c );
-
-    // copy the array 'c' back from the GPU to the CPU
-    HANDLE_ERROR( cudaMemcpy( c, dev_c, N * sizeof(int),
-                              cudaMemcpyDeviceToHost ) );
-
-    // display the results
-    for (int i=0; i<N; i++) {
-        printf( "%d + %d = %d\n", a[i], b[i], c[i] );
+    {
+        nvtx3::scoped_range r("Device Alloc");
+        HANDLE_ERROR( cudaMalloc( (void**)&dev_a, bytes ) );
+        HANDLE_ERROR( cudaMalloc( (void**)&dev_b, bytes ) );
+        HANDLE_ERROR( cudaMalloc( (void**)&dev_c, bytes ) );
     }
 
-    // free the memory allocated on the GPU
-    HANDLE_ERROR( cudaFree( dev_a ) );
-    HANDLE_ERROR( cudaFree( dev_b ) );
-    HANDLE_ERROR( cudaFree( dev_c ) );
+    {
+        nvtx3::scoped_range r("H2D Transfer");
+        HANDLE_ERROR( cudaMemcpy( dev_a, a.data(), bytes, cudaMemcpyHostToDevice ) );
+        HANDLE_ERROR( cudaMemcpy( dev_b, b.data(), bytes, cudaMemcpyHostToDevice ) );
+    }
+
+    {
+        nvtx3::scoped_range r("Kernel: add");
+        const int blocks = (N + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
+        add<<<blocks, THREADS_PER_BLOCK>>>( dev_a, dev_b, dev_c, N );
+        HANDLE_ERROR( cudaGetLastError() );
+        HANDLE_ERROR( cudaDeviceSynchronize() );
+    }
+
+    {
+        nvtx3::scoped_range r("D2H Transfer");
+        HANDLE_ERROR( cudaMemcpy( c.data(), dev_c, bytes, cudaMemcpyDeviceToHost ) );
+    }
+
+    {
+        nvtx3::scoped_range r("Verify & Print");
+        int errors = 0;
+        for (int i = 0; i < N; i++) {
+            if (c[i] != a[i] + b[i]) {
+                errors++;
+            }
+        }
+        for (int i = 0; i < 10; i++) {
+            printf( "%d + %d = %d\n", a[i], b[i], c[i] );
+        }
+        printf( "Verified %d elements (%d errors)\n", N, errors );
+    }
+
+    {
+        nvtx3::scoped_range r("Device Free");
+        HANDLE_ERROR( cudaFree( dev_a ) );
+        HANDLE_ERROR( cudaFree( dev_b ) );
+        HANDLE_ERROR( cudaFree( dev_c ) );
+    }
 
     return 0;
 }
