@@ -15,6 +15,7 @@
 
 
 #include "../common/book.h"
+#include <chrono>
 #include <nvtx3/nvtx3.hpp>
 #include <string>
 #include <vector>
@@ -105,7 +106,7 @@ static void run_vector_add( const char *mode, int *h_a, int *h_b, int *h_c, int 
     }
 }
 
-static void benchmark_block_sizes( int n, int iters, bool perBlockWarmup ) {
+static float benchmark_block_sizes( int n, int iters, bool perBlockWarmup ) {
     nvtx3::scoped_range bench_range("Block Size Benchmark");
     const size_t bytes = static_cast<size_t>(n) * sizeof(int);
     const double total_gb = (3.0 * static_cast<double>(bytes)) / 1e9;  // 2 reads + 1 write
@@ -162,6 +163,44 @@ static void benchmark_block_sizes( int n, int iters, bool perBlockWarmup ) {
     HANDLE_ERROR( cudaFree( dev_a ) );
     HANDLE_ERROR( cudaFree( dev_b ) );
     HANDLE_ERROR( cudaFree( dev_c ) );
+    return bestMs;
+}
+
+static void benchmark_cpu( int n, int iters, float gpuBestMs ) {
+    nvtx3::scoped_range cpu_range("CPU Benchmark");
+    std::vector<int> a(n), b(n), c(n);
+    for (int i = 0; i < n; i++) {
+        a[i] = -i;
+        b[i] = i * i;
+    }
+
+    auto add_cpu = [&]( void ) {
+        for (int i = 0; i < n; i++) {
+            c[i] = a[i] + b[i];
+        }
+    };
+
+    // Warm-up pass
+    add_cpu();
+
+    volatile int sink = 0;
+    auto t0 = std::chrono::steady_clock::now();
+    for (int iter = 0; iter < iters; iter++) {
+        add_cpu();
+        sink = c[n - 1];
+    }
+    auto t1 = std::chrono::steady_clock::now();
+    (void)sink;
+
+    double totalMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    double avgMs = totalMs / iters;
+    double total_gb = (3.0 * static_cast<double>(n) * sizeof(int)) / 1e9;
+    double bwGBs = total_gb / (avgMs / 1000.0);
+
+    printf( "\n--- CPU vs GPU Comparison (%d iterations, N=%d) ---\n", iters, n );
+    printf( "  CPU (single-thread) | avg=%.4f ms | bw=%.1f GB/s\n", avgMs, bwGBs );
+    printf( "  GPU (best kernel)   | avg=%.4f ms | speedup=%.1fx\n",
+            gpuBestMs, avgMs / gpuBestMs );
 }
 
 int main( int argc, char **argv ) {
@@ -197,7 +236,11 @@ int main( int argc, char **argv ) {
     }
 
     // 3. Sweep block sizes using CUDA Events (100 iterations by default, or 1 launch each with --ncu)
-    benchmark_block_sizes( N, ncuMode ? 1 : BENCH_ITERS, !ncuMode );
+    const int iters = ncuMode ? 1 : BENCH_ITERS;
+    float gpuBestMs = benchmark_block_sizes( N, iters, !ncuMode );
+
+    // 4. CPU single-thread addition benchmark vs. best GPU kernel
+    benchmark_cpu( N, iters, gpuBestMs );
 
     return 0;
 }
