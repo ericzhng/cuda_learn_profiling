@@ -14,28 +14,28 @@ CUDA exercises and examples built with CMake, linking the bundled OpenGL/GLUT de
 ## Prerequisites
 
 - **NVIDIA CUDA Toolkit** (verified with CUDA 13.0)
-- **CMake** 3.20 or newer (3.24+ recommended for `CMAKE_CUDA_ARCHITECTURES=native`)
-- **Windows**: Visual Studio 2022 (MSVC `cl.exe`) and optionally **Ninja**
+- **CMake** 3.20 or newer (3.24+ for `CMAKE_CUDA_ARCHITECTURES=native`; 4.2+ for `Visual Studio 18 2026`)
+- **Windows**: Visual Studio 2026 (MSVC `cl.exe`) and optionally **Ninja**
 - **Linux**: GCC/Clang + system OpenGL and GLUT (`freeglut3-dev`)
 
 ## Build and Run (Windows)
 
-### Option 1: Visual Studio 2022 Generator
+### Option 1: Visual Studio 2026 Generator
 
 From PowerShell or Command Prompt:
 
 ```powershell
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake -S . -B build -G "Visual Studio 18 2026" -A x64
 cmake --build build --config Release
 .\build\bin\Release\add_loop_gpu.exe
 ```
 
 ### Option 2: Ninja + Visual Studio Developer Environment
 
-From **x64 Native Tools Command Prompt for VS 2022**, or from a regular Command Prompt after initializing `vcvars64.bat`:
+From **x64 Native Tools Command Prompt for VS 2026**, or from a regular Command Prompt after initializing `vcvars64.bat`:
 
 ```bat
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
+call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
 cmake -S . -B build -G Ninja
 cmake --build build
 .\build\bin\add_loop_gpu.exe
@@ -43,7 +43,7 @@ cmake --build build
 
 > **Troubleshooting**:
 >
-> - **`Failed to preprocess host compiler properties`**: If another `cl.exe` is on `PATH` and `vcvars64.bat` was not called, `nvcc` will pick up the wrong `cl.exe`. Clear the failed `build` directory (`rmdir /s /q build`), run `vcvars64.bat` first (or use the Visual Studio 2022 generator), and re-run CMake.
+> - **`Failed to preprocess host compiler properties`**: If another `cl.exe` is on `PATH` and `vcvars64.bat` was not called, `nvcc` will pick up the wrong `cl.exe`. Clear the failed `build` directory (`rmdir /s /q build`), run `vcvars64.bat` first (or use the Visual Studio 2026 generator), and re-run CMake.
 > - **`fatal error C1902: Program database manager mismatch`**: Configure with embedded debug info:
 >   ```bat
 >   cmake -S . -B build -G Ninja -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
@@ -57,10 +57,10 @@ Place any new `.cu` file under `src/` (for example, `src/ex2_julia/julia_gpu.cu`
 
 `CMakeLists.txt` automatically enables CUDA device debug symbols (`-G`) in `Debug` builds.
 
-1. **Configure and build in `Debug` mode (Visual Studio 2022)**:
+1. **Configure and build in `Debug` mode (Visual Studio 2026)**:
 
    ```bat
-   cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+   cmake -S . -B build -G "Visual Studio 18 2026" -A x64
    cmake --build build --config Debug
    ```
 
@@ -75,7 +75,7 @@ Place any new `.cu` file under `src/` (for example, `src/ex2_julia/julia_gpu.cu`
    > **Note (Windows WDDM)**: If `compute-sanitizer` reports `Failed to initialize WDDM debugger interface`, run `EnableDebuggerInterface.bat` (from the CUDA Toolkit) once in an **Administrator** Command Prompt and reboot if prompted.
 
 3. **Step-through debugging in Visual Studio**:
-   - Open `build\cuda_learning.sln` in Visual Studio 2022.
+   - Open `build\cuda_learning.sln` in Visual Studio 2026.
    - Select the `Debug` configuration, right-click your target (e.g., `add_loop_gpu`) → **Set as Startup Project**.
    - Set breakpoints in `.cu` files and start debugging with **Extensions → Nsight → Start CUDA Debugging (Next-Gen)** (or `F5` for host C++ debugging).
 
@@ -83,10 +83,10 @@ Place any new `.cu` file under `src/` (for example, `src/ex2_julia/julia_gpu.cu`
 
 `CMakeLists.txt` enables `-lineinfo` in non-Debug builds (`ENABLE_CUDA_LINEINFO=ON` by default) and links `CUDA::nvtx3` so you can profile optimized kernels with source line attribution and NVTX markers.
 
-1. **Configure and build in `RelWithDebInfo` (or `Release`) mode (Visual Studio 2022)**:
+1. **Configure and build in `RelWithDebInfo` (or `Release`) mode (Visual Studio 2026)**:
 
    ```bat
-   cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+   cmake -S . -B build -G "Visual Studio 18 2026" -A x64
    cmake --build build --config RelWithDebInfo
    ```
 
