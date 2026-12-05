@@ -57,39 +57,45 @@ Place any new `.cu` file under `src/` (for example, `src/ex2_julia/julia_gpu.cu`
 
 `CMakeLists.txt` automatically enables CUDA device debug symbols (`-G`) in `Debug` builds.
 
-1. **Build in Debug mode**:
+1. **Configure and build in `Debug` mode (Visual Studio 2022)**:
+
    ```bat
-   call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
-   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
-   cmake --build build
+   cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+   cmake --build build --config Debug
    ```
-   *(Or with Visual Studio: `cmake --build build --config Debug`)*
 
 2. **Check for GPU memory/race/sync errors with `compute-sanitizer`**:
+
    ```bat
-   compute-sanitizer --tool memcheck .\build\bin\add_loop_gpu.exe
+   compute-sanitizer --tool memcheck .\build\bin\Debug\add_loop_gpu.exe
    ```
+
    Other useful sanitizer tools: `--tool racecheck`, `--tool initcheck`, `--tool synccheck`.
+
    > **Note (Windows WDDM)**: If `compute-sanitizer` reports `Failed to initialize WDDM debugger interface`, run `EnableDebuggerInterface.bat` (from the CUDA Toolkit) once in an **Administrator** Command Prompt and reboot if prompted.
 
 3. **Step-through debugging in Visual Studio**:
-   - Open the generated `.sln` (when using the Visual Studio generator) or open the folder in Visual Studio 2022, set breakpoints in `.cu` files, and start debugging with **Nsight -> Start CUDA Debugging (Next-Gen)**.
+   - Open `build\cuda_learning.sln` in Visual Studio 2022.
+   - Select the `Debug` configuration, right-click your target (e.g., `add_loop_gpu`) → **Set as Startup Project**.
+   - Set breakpoints in `.cu` files and start debugging with **Extensions → Nsight → Start CUDA Debugging (Next-Gen)** (or `F5` for host C++ debugging).
 
 ## Profiling a CUDA Program
 
 `CMakeLists.txt` enables `-lineinfo` in non-Debug builds (`ENABLE_CUDA_LINEINFO=ON` by default) and links `CUDA::nvtx3` so you can profile optimized kernels with source line attribution and NVTX markers.
 
-1. **Build in `RelWithDebInfo` (or `Release`) mode**:
+1. **Configure and build in `RelWithDebInfo` (or `Release`) mode (Visual Studio 2022)**:
+
    ```bat
-   call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
-   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
-   cmake --build build
+   cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+   cmake --build build --config RelWithDebInfo
    ```
 
 2. **Capture a trace and print summary stats with Nsight Systems (`nsys`)**:
+
    ```bat
-   "C:\Program Files\NVIDIA Corporation\Nsight Systems 2025.3.2\target-windows-x64\nsys.exe" profile --stats=true --force-overwrite=true -o build\add_loop_gpu_profile .\build\bin\add_loop_gpu.exe
+   "C:\Program Files\NVIDIA Corporation\Nsight Systems 2025.3.2\target-windows-x64\nsys.exe" profile --stats=true --force-overwrite=true -o build\add_loop_gpu_profile .\build\bin\RelWithDebInfo\add_loop_gpu.exe
    ```
+
    This prints `cuda_api_sum`, `cuda_gpu_kern_sum`, and `cuda_gpu_mem_time_sum` in the terminal and writes `build\add_loop_gpu_profile.nsys-rep`.
 
 3. **Inspect the timeline in the GUI**:
