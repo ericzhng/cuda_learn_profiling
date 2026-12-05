@@ -109,3 +109,25 @@ Place any new `.cu` file under `src/` (for example, `src/ex2_julia/julia_gpu.cu`
    nvtx3::scoped_range r("My Kernel Phase");
    ```
    NVTX ranges will appear automatically in the Nsight Systems timeline and `nvtx_sum` report.
+
+## Benchmarking & Kernel Analysis (CUDA Events + Nsight Compute)
+
+`add_loop_gpu.exe` includes a CUDA Event sweep across block sizes `{64, 128, 256, 512, 1024}`:
+
+1. **Run the 100-iteration CUDA Event benchmark**:
+
+   ```bat
+   .\build\bin\RelWithDebInfo\add_loop_gpu.exe
+   ```
+
+2. **Profile 1 launch per block size with Nsight Compute (`ncu`)**:
+
+   Run from an **Administrator** Command Prompt (required for GPU hardware performance counters):
+
+   ```bat
+   ncu --section Occupancy --section MemoryWorkloadAnalysis --section LaunchStats --launch-skip 3 --launch-count 5 -f -o build\add_loop_ncu .\build\bin\RelWithDebInfo\add_loop_gpu.exe --ncu
+   ```
+
+   - `--ncu` runs 1 launch per block size (`64`, `128`, `256`, `512`, `1024`).
+   - `--launch-skip 3 --launch-count 5` skips `CUDA Warmup`, `Pageable`, and `Pinned` so the report captures all 5 block-size candidates cleanly.
+   - Open `build\add_loop_ncu.ncu-rep` in **NVIDIA Nsight Compute** to inspect **Achieved vs. Theoretical Occupancy**, **Memory Throughput (%)**, and **Registers / Shared Memory per Thread**.
