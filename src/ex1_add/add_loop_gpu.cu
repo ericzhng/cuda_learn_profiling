@@ -107,7 +107,7 @@ int main( void ) {
     warmup_cuda();
 
     int minGridSize = 0, blockSize = 0, activeBlocksPerSM = 0;
-    HANDLE_ERROR( cudaOccupancyMaxPotentialBlockSize( &minGridSize, &blockSize, add, 0, 0 ) );
+    HANDLE_ERROR( cudaOccupancyMaxPotentialBlockSize( &minGridSize, &blockSize, add, 0, 256 ) );
     HANDLE_ERROR( cudaOccupancyMaxActiveBlocksPerMultiprocessor( &activeBlocksPerSM, add, blockSize, 0 ) );
     printf( "Occupancy API selected blockSize=%d, minGridSize=%d, activeBlocksPerSM=%d\n",
             blockSize, minGridSize, activeBlocksPerSM );
