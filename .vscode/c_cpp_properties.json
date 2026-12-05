@@ -1,0 +1,20 @@
+{
+    "configurations": [
+        {
+            "name": "Win32",
+            "includePath": [
+                "${workspaceFolder}/src/common",
+                "${workspaceFolder}/extern/GL/include",
+                "C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.5/include/**"
+            ],
+            "browse": {
+                "path": [
+                    "${workspaceFolder}",
+                    "C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.5/include"
+                ]
+            },
+            "cppStandard": "c++17"
+        }
+    ],
+    "version": 4
+}
