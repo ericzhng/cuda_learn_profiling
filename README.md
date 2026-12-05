@@ -32,18 +32,21 @@ cmake --build build --config Release
 
 ### Option 2: Ninja + Visual Studio Developer Environment
 
-From **x64 Native Tools Command Prompt for VS 2022** (or after calling `vcvars64.bat`):
+From **x64 Native Tools Command Prompt for VS 2022**, or from a regular Command Prompt after initializing `vcvars64.bat`:
 
 ```bat
+call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
 cmake -S . -B build -G Ninja
 cmake --build build
 .\build\bin\add_loop_gpu.exe
 ```
 
-> **Note**: If you see `fatal error C1902: Program database manager mismatch`, configure with embedded debug info:
-> ```bat
-> cmake -S . -B build -G Ninja -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
-> ```
+> **Troubleshooting**:
+> - **`mbdyn` / `Failed to preprocess host compiler properties`**: If another `cl.exe` (such as `C:\Portable\mbdyn\mbdyn-v1.7.3\bin\cl.exe`) is on `PATH` and `vcvars64.bat` was not called, `nvcc` will pick up the wrong `cl.exe`. Clear the failed `build` directory (`rmdir /s /q build`), run `vcvars64.bat` first (or use the Visual Studio 2022 generator), and re-run CMake.
+> - **`fatal error C1902: Program database manager mismatch`**: Configure with embedded debug info:
+>   ```bat
+>   cmake -S . -B build -G Ninja -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+>   ```
 
 ## Adding New Examples
 
