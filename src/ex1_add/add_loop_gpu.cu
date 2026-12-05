@@ -105,7 +105,7 @@ static void run_vector_add( const char *mode, int *h_a, int *h_b, int *h_c, int 
     }
 }
 
-static void benchmark_block_sizes( int n ) {
+static void benchmark_block_sizes( int n, int iters, bool perBlockWarmup ) {
     nvtx3::scoped_range bench_range("Block Size Benchmark");
     const size_t bytes = static_cast<size_t>(n) * sizeof(int);
     const double total_gb = (3.0 * static_cast<double>(bytes)) / 1e9;  // 2 reads + 1 write
@@ -122,20 +122,21 @@ static void benchmark_block_sizes( int n ) {
     HANDLE_ERROR( cudaEventCreate( &start ) );
     HANDLE_ERROR( cudaEventCreate( &stop ) );
 
-    printf( "\n--- CUDA Event Benchmark (%d iterations, N=%d) ---\n", BENCH_ITERS, n );
+    printf( "\n--- CUDA Event Benchmark (%d iterations, N=%d) ---\n", iters, n );
     int bestBlockSize = 0;
     float bestMs = 1e9f;
 
     for (int bs : candidates) {
         const int blocks = (n + bs - 1) / bs;
 
-        // Warm-up launch for this block size
-        add<<<blocks, bs>>>( dev_a, dev_b, dev_c, n );
-        HANDLE_ERROR( cudaGetLastError() );
-        HANDLE_ERROR( cudaDeviceSynchronize() );
+        if (perBlockWarmup) {
+            add<<<blocks, bs>>>( dev_a, dev_b, dev_c, n );
+            HANDLE_ERROR( cudaGetLastError() );
+            HANDLE_ERROR( cudaDeviceSynchronize() );
+        }
 
         HANDLE_ERROR( cudaEventRecord( start ) );
-        for (int iter = 0; iter < BENCH_ITERS; iter++) {
+        for (int iter = 0; iter < iters; iter++) {
             add<<<blocks, bs>>>( dev_a, dev_b, dev_c, n );
         }
         HANDLE_ERROR( cudaEventRecord( stop ) );
@@ -143,7 +144,7 @@ static void benchmark_block_sizes( int n ) {
 
         float totalMs = 0.0f;
         HANDLE_ERROR( cudaEventElapsedTime( &totalMs, start, stop ) );
-        float avgMs = totalMs / BENCH_ITERS;
+        float avgMs = totalMs / iters;
         double bwGBs = total_gb / (avgMs / 1000.0);
 
         printf( "  blockSize=%4d | blocks=%6d | avg=%.4f ms | bw=%.1f GB/s\n",
@@ -163,7 +164,8 @@ static void benchmark_block_sizes( int n ) {
     HANDLE_ERROR( cudaFree( dev_c ) );
 }
 
-int main( void ) {
+int main( int argc, char **argv ) {
+    const bool ncuMode = (argc > 1 && std::string(argv[1]) == "--ncu");
     warmup_cuda();
 
     int minGridSize = 0, blockSize = 0, activeBlocksPerSM = 0;
@@ -194,8 +196,8 @@ int main( void ) {
         HANDLE_ERROR( cudaFreeHost( c ) );
     }
 
-    // 3. Sweep block sizes using CUDA Events (100 iterations each)
-    benchmark_block_sizes( N );
+    // 3. Sweep block sizes using CUDA Events (100 iterations by default, or 1 launch each with --ncu)
+    benchmark_block_sizes( N, ncuMode ? 1 : BENCH_ITERS, !ncuMode );
 
     return 0;
 }
