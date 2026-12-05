@@ -1,4 +1,73 @@
+# Existing workspace folders
 trunk/
 temp/
-build/
 *.log
+
+# CMake & build directories
+build/
+build-*/
+out/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+*.dir/
+.ninja_deps
+.ninja_log
+build.ninja
+
+# Visual Studio & IDE files
+.vs/
+.cache/
+*.sln
+*.slnx
+*.vcxproj
+*.vcxproj.*
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.opensdf
+*.sdf
+*.ipch
+*.tlog
+*.lastbuildstate
+*.vc.db
+*.vc.opendb
+x64/
+Win32/
+Debug/
+Release/
+RelWithDebInfo/
+MinSizeRel/
+
+# C++ / CUDA compiled & intermediate artifacts
+*.obj
+*.o
+*.pch
+*.pdb
+*.ilk
+*.iobj
+*.ipdb
+*.exp
+*.idb
+*.exe
+*.dll
+*.lib
+*.so
+*.dylib
+*.a
+*.cubin
+*.fatbin
+*.ptx
+
+# Keep bundled extern dependencies
+!extern/GL/bin/*.dll
+!extern/GL/lib/*.lib
+
+# Nsight profiling reports
+*.nsys-rep
+*.qdrep
+*.qdstrm
+*.sqlite
+*.ncu-rep
