@@ -11,6 +11,16 @@ if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
     set(CMAKE_CUDA_ARCHITECTURES native)
 endif()
 
+option(ENABLE_CUDA_LINEINFO "Embed CUDA line info in non-Debug builds for profiling" ON)
+
+find_package(CUDAToolkit REQUIRED)
+
+# Device debug symbols (-G) in Debug; -lineinfo in Release/RelWithDebInfo for profiling
+add_compile_options(
+    $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CONFIG:Debug>>:-G>
+    $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<NOT:$<CONFIG:Debug>>,$<BOOL:${ENABLE_CUDA_LINEINFO}>>:-lineinfo>
+)
+
 # Keep all built executables in a predictable location under build/bin
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
@@ -52,5 +62,8 @@ target_include_directories(cuda_common INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/src/common"
 )
 target_link_libraries(cuda_common INTERFACE extern_gl)
+if(TARGET CUDA::nvtx3)
+    target_link_libraries(cuda_common INTERFACE CUDA::nvtx3)
+endif()
 
 add_subdirectory(src)
