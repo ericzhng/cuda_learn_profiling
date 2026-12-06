@@ -58,8 +58,9 @@ struct CPUAnimBitmap {
         // a bug in the Windows GLUT implementation prevents us from
         // passing zero arguments to glutInit()
         int c=1;
-        char* dummy = "";
-        glutInit( &c, &dummy );
+        char dummy[] = "";
+        char* argv_dummy = dummy;
+        glutInit( &c, &argv_dummy );
         glutInitDisplayMode( GLUT_DOUBLE | GLUT_RGBA );
         glutInitWindowSize( width, height );
         glutCreateWindow( "bitmap" );
