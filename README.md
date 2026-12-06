@@ -8,6 +8,8 @@ CUDA exercises and examples built with CMake, linking the bundled OpenGL/GLUT de
 - `src/CMakeLists.txt` — Automatically discovers `*.cu` files under `src/` and creates an executable for each
 - `src/common/` — Shared helper headers (`book.h`, `cpu_anim.h`, `cpu_bitmap.h`, `gpu_anim.h`)
 - `src/ex1_add/` — Vector addition example (`add_loop_gpu.cu`)
+- `src/ex2_julia/` — Julia set fractal example (`julia_gpu.cu`)
+- `src/ex3_dot/` — Dot product with shared-memory reduction (`dot.cu`)
 - `extern/GL/` — Bundled GLUT headers, `.lib`, and `.dll` files for Windows (`glut64`/`glut32`)
 - `build/bin/` — Output directory for compiled executables and copied runtime DLLs
 
@@ -28,6 +30,8 @@ From PowerShell or Command Prompt:
 cmake -S . -B build -G "Visual Studio 18 2026" -A x64
 cmake --build build --config Release
 .\build\bin\Release\add_loop_gpu.exe
+.\build\bin\Release\julia_gpu.exe        # add --gui to display the fractal window
+.\build\bin\Release\dot.exe
 ```
 
 ### Option 2: Ninja + Visual Studio Developer Environment
@@ -39,6 +43,8 @@ call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\v
 cmake -S . -B build -G Ninja
 cmake --build build
 .\build\bin\add_loop_gpu.exe
+.\build\bin\julia_gpu.exe
+.\build\bin\dot.exe
 ```
 
 > **Troubleshooting**:
@@ -51,7 +57,7 @@ cmake --build build
 
 ## Adding New Examples
 
-Place any new `.cu` file under `src/` (for example, `src/ex2_julia/julia_gpu.cu`). CMake (`CONFIGURE_DEPENDS`) will automatically detect it on the next build, link `cuda_common` (including `src/common` and `extern/GL`), and copy `glut64.dll` next to the generated executable in `build/bin/`.
+Place any new `.cu` file under `src/` (for example, `src/ex3_example/my_kernel.cu`). CMake (`CONFIGURE_DEPENDS`) will automatically detect it on the next build, link `cuda_common` (including `src/common` and `extern/GL`), and copy `glut64.dll` next to the generated executable in `build/bin/`.
 
 ## Debugging a CUDA Program
 
@@ -87,16 +93,18 @@ Place any new `.cu` file under `src/` (for example, `src/ex2_julia/julia_gpu.cu`
 
    ```bat
    cmake -S . -B build -G "Visual Studio 18 2026" -A x64
-   cmake --build build --config RelWithDebInfo
+   cmake --build build --config RelWithDebInfo --clean-first
    ```
 
 2. **Capture a trace and print summary stats with Nsight Systems (`nsys`)**:
 
    ```bat
    "C:\Program Files\NVIDIA Corporation\Nsight Systems 2025.3.2\target-windows-x64\nsys.exe" profile --stats=true --force-overwrite=true -o build\add_loop_gpu_profile .\build\bin\RelWithDebInfo\add_loop_gpu.exe
+   "C:\Program Files\NVIDIA Corporation\Nsight Systems 2025.3.2\target-windows-x64\nsys.exe" profile --stats=true --force-overwrite=true -o build\julia_gpu_profile .\build\bin\RelWithDebInfo\julia_gpu.exe
+   "C:\Program Files\NVIDIA Corporation\Nsight Systems 2025.3.2\target-windows-x64\nsys.exe" profile --stats=true --force-overwrite=true -o build\dot_profile .\build\bin\RelWithDebInfo\dot.exe
    ```
 
-   This prints `cuda_api_sum`, `cuda_gpu_kern_sum`, and `cuda_gpu_mem_time_sum` in the terminal and writes `build\add_loop_gpu_profile.nsys-rep`.
+   This prints `cuda_api_sum`, `cuda_gpu_kern_sum`, and `cuda_gpu_mem_time_sum` in the terminal and writes `build\add_loop_gpu_profile.nsys-rep` (or `build\julia_gpu_profile.nsys-rep`).
 
 3. **Inspect the timeline in the GUI**:
    - Open `build\add_loop_gpu_profile.nsys-rep` in **Nsight Systems** to inspect CPU/GPU overlap, kernel durations, and memory transfers.
@@ -112,13 +120,17 @@ Place any new `.cu` file under `src/` (for example, `src/ex2_julia/julia_gpu.cu`
 
 ## Benchmarking & Kernel Analysis (CUDA Events + Nsight Compute)
 
-`add_loop_gpu.exe` includes a CUDA Event sweep across block sizes `{64, 128, 256, 512, 1024}`:
+`add_loop_gpu.exe`, `julia_gpu.exe`, and `dot.exe` all include a CUDA Event sweep across block sizes `{64, 128, 256, 512, 1024}`:
 
 1. **Run the 100-iteration CUDA Event benchmark**:
 
    ```bat
    .\build\bin\RelWithDebInfo\add_loop_gpu.exe
+   .\build\bin\RelWithDebInfo\julia_gpu.exe
+   .\build\bin\RelWithDebInfo\dot.exe
    ```
+
+   Pass `--gui` to `julia_gpu.exe` if you also want to open the GLUT window and view the rendered Julia set.
 
 2. **Profile 1 launch per block size with Nsight Compute (`ncu`)**:
 
@@ -126,8 +138,10 @@ Place any new `.cu` file under `src/` (for example, `src/ex2_julia/julia_gpu.cu`
 
    ```bat
    ncu --section Occupancy --section MemoryWorkloadAnalysis --section LaunchStats --launch-skip 3 --launch-count 5 -f -o build\add_loop_ncu .\build\bin\RelWithDebInfo\add_loop_gpu.exe --ncu
+   ncu --section Occupancy --section MemoryWorkloadAnalysis --section LaunchStats --launch-skip 3 --launch-count 5 -f -o build\julia_ncu .\build\bin\RelWithDebInfo\julia_gpu.exe --ncu
+   ncu --section Occupancy --section MemoryWorkloadAnalysis --section LaunchStats --launch-skip 2 --launch-count 5 -f -o build\dot_ncu .\build\bin\RelWithDebInfo\dot.exe --ncu
    ```
 
    - `--ncu` runs 1 launch per block size (`64`, `128`, `256`, `512`, `1024`).
-   - `--launch-skip 3 --launch-count 5` skips `CUDA Warmup`, `Pageable`, and `Pinned` so the report captures all 5 block-size candidates cleanly.
+   - `--launch-skip 3` skips `CUDA Warmup`, `Pageable`, and `Pinned` (`--launch-skip 2` for `dot.exe`, which skips `CUDA Warmup` and `Pageable`), so `--launch-count 5` captures all 5 block-size candidates cleanly.
    - Open `build\add_loop_ncu.ncu-rep` in **NVIDIA Nsight Compute** to inspect **Achieved vs. Theoretical Occupancy**, **Memory Throughput (%)**, and **Registers / Shared Memory per Thread**.
