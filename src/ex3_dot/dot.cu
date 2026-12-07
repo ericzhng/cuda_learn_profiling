@@ -78,6 +78,24 @@ static void warmup_cuda( void ) {
     HANDLE_ERROR( cudaFree( d_tmp ) );
 }
 
+static void cpu_verify_and_print( const char *mode, const float *h_a, const float *h_b,
+                                  const std::vector<float> &partial_c, int n, int blocks ) {
+    nvtx3::scoped_range r(std::string("CPU Verify & Print (") + mode + ")");
+    double gpu_sum = 0.0;
+    for (int i = 0; i < blocks; i++) {
+        gpu_sum += static_cast<double>(partial_c[i]);
+    }
+
+    double cpu_ref = 0.0;
+    for (int i = 0; i < n; i++) {
+        cpu_ref += static_cast<double>(h_a[i]) * static_cast<double>(h_b[i]);
+    }
+
+    double rel_err = std::abs(gpu_sum - cpu_ref) / std::max(1.0, std::abs(cpu_ref));
+    printf( "[%s] GPU=%.6f | CPU ref=%.6f | rel_err=%.3e (%s)\n",
+            mode, gpu_sum, cpu_ref, rel_err, (rel_err < 1e-4) ? "PASS" : "FAIL" );
+}
+
 static void run_dot_product( const char *mode, float *h_a, float *h_b, int n, int blockSize ) {
     nvtx3::scoped_range mode_range(mode);
     const size_t bytes = static_cast<size_t>(n) * sizeof(float);
@@ -120,22 +138,7 @@ static void run_dot_product( const char *mode, float *h_a, float *h_b, int n, in
         HANDLE_ERROR( cudaMemcpy( partial_c.data(), dev_partial_c, partialBytes, cudaMemcpyDeviceToHost ) );
     }
 
-    {
-        nvtx3::scoped_range r(std::string("Verify & Print (") + mode + ")");
-        double gpu_sum = 0.0;
-        for (int i = 0; i < blocks; i++) {
-            gpu_sum += static_cast<double>(partial_c[i]);
-        }
-
-        double cpu_ref = 0.0;
-        for (int i = 0; i < n; i++) {
-            cpu_ref += static_cast<double>(h_a[i]) * static_cast<double>(h_b[i]);
-        }
-
-        double rel_err = std::abs(gpu_sum - cpu_ref) / std::max(1.0, std::abs(cpu_ref));
-        printf( "[%s] GPU=%.6f | CPU ref=%.6f | rel_err=%.3e (%s)\n",
-                mode, gpu_sum, cpu_ref, rel_err, (rel_err < 1e-4) ? "PASS" : "FAIL" );
-    }
+    cpu_verify_and_print( mode, h_a, h_b, partial_c, n, blocks );
 
     {
         nvtx3::scoped_range r(std::string("Device Free (") + mode + ")");
@@ -283,7 +286,21 @@ int main( int argc, char **argv ) {
         run_dot_product( "Pageable", a.data(), b.data(), N, blockSize );
     }
 
-    // 2. Sweep block sizes using CUDA Events (100 iterations by default, or 1 launch each with --ncu)
+    // 2. Pinned (page-locked) host memory (cudaMallocHost)
+    {
+        nvtx3::scoped_range r("Pinned Host Alloc/Free");
+        const size_t bytes = static_cast<size_t>(N) * sizeof(float);
+        float *a = nullptr, *b = nullptr;
+        HANDLE_ERROR( cudaMallocHost( (void**)&a, bytes ) );
+        HANDLE_ERROR( cudaMallocHost( (void**)&b, bytes ) );
+
+        run_dot_product( "Pinned", a, b, N, blockSize );
+
+        HANDLE_ERROR( cudaFreeHost( a ) );
+        HANDLE_ERROR( cudaFreeHost( b ) );
+    }
+
+    // 3. Sweep block sizes using CUDA Events (100 iterations by default, or 1 launch each with --ncu)
     const int iters = ncuMode ? 1 : BENCH_ITERS;
     float gpuBestMs = benchmark_block_sizes( N, iters, !ncuMode );
 

@@ -48,6 +48,20 @@ static void warmup_cuda( void ) {
     HANDLE_ERROR( cudaFree( d_tmp ) );
 }
 
+static void cpu_verify_and_print( const char *mode, const int *h_a, const int *h_b, const int *h_c, int n ) {
+    nvtx3::scoped_range r(std::string("CPU Verify & Print (") + mode + ")");
+    int errors = 0;
+    for (int i = 0; i < n; i++) {
+        if (h_c[i] != h_a[i] + h_b[i]) {
+            errors++;
+        }
+    }
+    printf( "[%s] Verified %d elements (%d errors)\n", mode, n, errors );
+    for (int i = 0; i < 5; i++) {
+        printf( "  %d + %d = %d\n", h_a[i], h_b[i], h_c[i] );
+    }
+}
+
 static void run_vector_add( const char *mode, int *h_a, int *h_b, int *h_c, int n, int blockSize ) {
     nvtx3::scoped_range mode_range(mode);
     const size_t bytes = static_cast<size_t>(n) * sizeof(int);
@@ -87,19 +101,7 @@ static void run_vector_add( const char *mode, int *h_a, int *h_b, int *h_c, int 
         HANDLE_ERROR( cudaMemcpy( h_c, dev_c, bytes, cudaMemcpyDeviceToHost ) );
     }
 
-    {
-        nvtx3::scoped_range r(std::string("Verify & Print (") + mode + ")");
-        int errors = 0;
-        for (int i = 0; i < n; i++) {
-            if (h_c[i] != h_a[i] + h_b[i]) {
-                errors++;
-            }
-        }
-        printf( "[%s] Verified %d elements (%d errors)\n", mode, n, errors );
-        for (int i = 0; i < 5; i++) {
-            printf( "  %d + %d = %d\n", h_a[i], h_b[i], h_c[i] );
-        }
-    }
+    cpu_verify_and_print( mode, h_a, h_b, h_c, n );
 
     {
         nvtx3::scoped_range r(std::string("Device Free (") + mode + ")");
