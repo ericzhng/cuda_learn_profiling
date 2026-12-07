@@ -7,11 +7,18 @@ CUDA exercises and examples built with CMake, linking the bundled OpenGL/GLUT de
 - `CMakeLists.txt` — Root CMake configuration (`CXX` + `CUDA`, C++17 / CUDA 17, `extern_gl` and `cuda_common` targets)
 - `src/CMakeLists.txt` — Automatically discovers `*.cu` files under `src/` and creates an executable for each
 - `src/common/` — Shared helper headers (`book.h`, `cpu_anim.h`, `cpu_bitmap.h`, `gpu_anim.h`)
-- `src/ex1_add/` — Vector addition example (`add_loop_gpu.cu`)
-- `src/ex2_julia/` — Julia set fractal example (`julia_gpu.cu`)
-- `src/ex3_dot/` — Dot product with shared-memory reduction (`dot.cu`)
+- `src/ex*/` — CUDA exercise directories (listed under [Examples](#examples))
 - `extern/GL/` — Bundled GLUT headers, `.lib`, and `.dll` files for Windows (`glut64`/`glut32`)
 - `build/bin/` — Output directory for compiled executables and copied runtime DLLs
+
+### Examples
+
+| Target | Source | Description | Flags | `ncu --launch-skip` |
+| --- | --- | --- | --- | --- |
+| `add_loop_gpu` | `src/ex1_add/add_loop_gpu.cu` | Vector addition (Pageable/Pinned, block-size sweep, CPU/OpenMP) | `--ncu` | `3` |
+| `julia_gpu` | `src/ex2_julia/julia_gpu.cu` | Julia set fractal (Pageable/Pinned, block-size sweep) | `--ncu`, `--gui` | `3` |
+| `dot` | `src/ex3_dot/dot.cu` | Dot product with dynamic shared-memory reduction (block-size sweep, CPU/OpenMP) | `--ncu` | `2` |
+| `shared_bitmap` | `src/ex4_shared_bitmap/shared_bitmap.cu` | 2D shared-memory bitmap with tile reversal (2D block-size sweep) | `--ncu`, `--gui` | `2` |
 
 ## Prerequisites
 
@@ -24,14 +31,14 @@ CUDA exercises and examples built with CMake, linking the bundled OpenGL/GLUT de
 
 ### Option 1: Visual Studio 2026 Generator
 
-From PowerShell or Command Prompt:
+From Command Prompt:
 
-```powershell
+```bat
+set target=dot
 cmake -S . -B build -G "Visual Studio 18 2026" -A x64
 cmake --build build --config Release
-.\build\bin\Release\add_loop_gpu.exe
-.\build\bin\Release\julia_gpu.exe        # add --gui to display the fractal window
-.\build\bin\Release\dot.exe
+.\build\bin\Release\%target%.exe
+REM Add --gui for bitmap examples to display the window
 ```
 
 ### Option 2: Ninja + Visual Studio Developer Environment
@@ -39,12 +46,11 @@ cmake --build build --config Release
 From **x64 Native Tools Command Prompt for VS 2026**, or from a regular Command Prompt after initializing `vcvars64.bat`:
 
 ```bat
+set target=dot
 call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
 cmake -S . -B build -G Ninja
 cmake --build build
-.\build\bin\add_loop_gpu.exe
-.\build\bin\julia_gpu.exe
-.\build\bin\dot.exe
+.\build\bin\%target%.exe
 ```
 
 > **Troubleshooting**:
@@ -73,10 +79,18 @@ Place any new `.cu` file under `src/` (for example, `src/ex3_example/my_kernel.c
 2. **Check for GPU memory/race/sync errors with `compute-sanitizer`**:
 
    ```bat
-   compute-sanitizer --tool memcheck .\build\bin\Debug\add_loop_gpu.exe
+   set target=dot
+   compute-sanitizer --tool memcheck .\build\bin\Debug\%target%.exe
+   compute-sanitizer --tool racecheck .\build\bin\Debug\%target%.exe
+   compute-sanitizer --tool initcheck .\build\bin\Debug\%target%.exe
+   compute-sanitizer --tool synccheck .\build\bin\Debug\%target%.exe
    ```
 
-   Other useful sanitizer tools: `--tool racecheck`, `--tool initcheck`, `--tool synccheck`.
+   What each tool reports:
+   - **`memcheck`**: Out-of-bounds global/shared/local memory accesses, misaligned accesses, invalid device pointers, and device-side memory leaks.
+   - **`racecheck`**: Shared-memory data-access hazards (RAW, WAW, WAR races) between threads within the same block.
+   - **`initcheck`**: Reads from uninitialized device global memory (for example, forgetting `cudaMemset` or reading unwritten buffer elements).
+   - **`synccheck`**: Invalid or divergent thread synchronization (for example, calling `__syncthreads()` inside a conditional branch where not all threads in the block arrive).
 
    > **Note (Windows WDDM)**: If `compute-sanitizer` reports `Failed to initialize WDDM debugger interface`, run `EnableDebuggerInterface.bat` (from the CUDA Toolkit) once in an **Administrator** Command Prompt and reboot if prompted.
 
@@ -99,15 +113,14 @@ Place any new `.cu` file under `src/` (for example, `src/ex3_example/my_kernel.c
 2. **Capture a trace and print summary stats with Nsight Systems (`nsys`)**:
 
    ```bat
-   "C:\Program Files\NVIDIA Corporation\Nsight Systems 2025.3.2\target-windows-x64\nsys.exe" profile --stats=true --force-overwrite=true -o build\add_loop_gpu_profile .\build\bin\RelWithDebInfo\add_loop_gpu.exe
-   "C:\Program Files\NVIDIA Corporation\Nsight Systems 2025.3.2\target-windows-x64\nsys.exe" profile --stats=true --force-overwrite=true -o build\julia_gpu_profile .\build\bin\RelWithDebInfo\julia_gpu.exe
-   "C:\Program Files\NVIDIA Corporation\Nsight Systems 2025.3.2\target-windows-x64\nsys.exe" profile --stats=true --force-overwrite=true -o build\dot_profile .\build\bin\RelWithDebInfo\dot.exe
+   set target=dot
+   "C:\Program Files\NVIDIA Corporation\Nsight Systems 2025.3.2\target-windows-x64\nsys.exe" profile --stats=true --force-overwrite=true -o build\%target%_profile .\build\bin\RelWithDebInfo\%target%.exe
    ```
 
-   This prints `cuda_api_sum`, `cuda_gpu_kern_sum`, and `cuda_gpu_mem_time_sum` in the terminal and writes `build\add_loop_gpu_profile.nsys-rep` (or `build\julia_gpu_profile.nsys-rep`).
+   This prints `cuda_api_sum`, `cuda_gpu_kern_sum`, and `cuda_gpu_mem_time_sum` in the terminal and writes `build\%target%_profile.nsys-rep`.
 
 3. **Inspect the timeline in the GUI**:
-   - Open `build\add_loop_gpu_profile.nsys-rep` in **Nsight Systems** to inspect CPU/GPU overlap, kernel durations, and memory transfers.
+   - Open `build\%target%_profile.nsys-rep` in **Nsight Systems** to inspect CPU/GPU overlap, kernel durations, and memory transfers.
 
 4. **Optional: Annotate phases with NVTX**:
    Include `<nvtx3/nvtx3.hpp>` (available via `CUDA::nvtx3`) in your `.cu` file:
@@ -120,28 +133,26 @@ Place any new `.cu` file under `src/` (for example, `src/ex3_example/my_kernel.c
 
 ## Benchmarking & Kernel Analysis (CUDA Events + Nsight Compute)
 
-`add_loop_gpu.exe`, `julia_gpu.exe`, and `dot.exe` all include a CUDA Event sweep across block sizes `{64, 128, 256, 512, 1024}`:
+The examples include a CUDA Event sweep across 5 block-size candidates (`{64, 128, 256, 512, 1024}` threads per block):
 
 1. **Run the 100-iteration CUDA Event benchmark**:
 
    ```bat
-   .\build\bin\RelWithDebInfo\add_loop_gpu.exe
-   .\build\bin\RelWithDebInfo\julia_gpu.exe
-   .\build\bin\RelWithDebInfo\dot.exe
+   set target=dot
+   .\build\bin\RelWithDebInfo\%target%.exe
    ```
 
-   Pass `--gui` to `julia_gpu.exe` if you also want to open the GLUT window and view the rendered Julia set.
+   Pass `--gui` to bitmap examples if you also want to open the GLUT window and view the rendered image.
 
 2. **Profile 1 launch per block size with Nsight Compute (`ncu`)**:
 
    Run from an **Administrator** Command Prompt (required for GPU hardware performance counters):
 
    ```bat
-   ncu --section Occupancy --section MemoryWorkloadAnalysis --section LaunchStats --launch-skip 3 --launch-count 5 -f -o build\add_loop_ncu .\build\bin\RelWithDebInfo\add_loop_gpu.exe --ncu
-   ncu --section Occupancy --section MemoryWorkloadAnalysis --section LaunchStats --launch-skip 3 --launch-count 5 -f -o build\julia_ncu .\build\bin\RelWithDebInfo\julia_gpu.exe --ncu
-   ncu --section Occupancy --section MemoryWorkloadAnalysis --section LaunchStats --launch-skip 2 --launch-count 5 -f -o build\dot_ncu .\build\bin\RelWithDebInfo\dot.exe --ncu
+   set target=dot
+   ncu --section Occupancy --section MemoryWorkloadAnalysis --section LaunchStats --launch-skip <N> --launch-count 5 -f -o build\%target%_ncu .\build\bin\RelWithDebInfo\%target%.exe --ncu
    ```
 
-   - `--ncu` runs 1 launch per block size (`64`, `128`, `256`, `512`, `1024`).
-   - `--launch-skip 3` skips `CUDA Warmup`, `Pageable`, and `Pinned` (`--launch-skip 2` for `dot.exe`, which skips `CUDA Warmup` and `Pageable`), so `--launch-count 5` captures all 5 block-size candidates cleanly.
-   - Open `build\add_loop_ncu.ncu-rep` in **NVIDIA Nsight Compute** to inspect **Achieved vs. Theoretical Occupancy**, **Memory Throughput (%)**, and **Registers / Shared Memory per Thread**.
+   - `--ncu` runs 1 launch per block-size candidate (`64`, `128`, `256`, `512`, `1024` threads).
+   - `--launch-skip <N>` skips the initial setup/verification launches before the 5-candidate sweep: use `3` for examples that run `CUDA Warmup` + `Pageable` + `Pinned`, or `2` for examples that run `CUDA Warmup` + `Pageable`.
+   - Open `build\%target%_ncu.ncu-rep` in **NVIDIA Nsight Compute** to inspect **Achieved vs. Theoretical Occupancy**, **Memory Throughput (%)**, and **Registers / Shared Memory per Thread**.
