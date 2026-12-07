@@ -8,7 +8,7 @@ CUDA exercises and examples built with CMake, linking the bundled OpenGL/GLUT de
 - `src/CMakeLists.txt` — Automatically discovers `*.cu` files under `src/` and creates an executable for each
 - `src/common/` — Shared helper headers (`book.h`, `cpu_anim.h`, `cpu_bitmap.h`, `gpu_anim.h`)
 - `src/ex*/` — CUDA exercise directories (listed under [Examples](#examples))
-- `doc/` — Notes on CUDA hardware, profiling, and [pageable vs. pinned memory](doc/pageable_vs_pinned_memory.md)
+- `doc/` — Notes on CUDA hardware, profiling, [pageable vs. pinned memory](doc/pageable_vs_pinned_memory.md), and [resource & roofline analysis](doc/resource_and_roofline_analysis.md)
 - `extern/GL/` — Bundled GLUT headers, `.lib`, and `.dll` files for Windows (`glut64`/`glut32`)
 - `build/bin/` — Output directory for compiled executables and copied runtime DLLs
 
