@@ -13,12 +13,14 @@ CUDA exercises and examples built with CMake, linking the bundled OpenGL/GLUT de
 
 ### Examples
 
-| Target | Source | Description | Flags | `ncu --launch-skip` |
-| --- | --- | --- | --- | --- |
-| `add_loop_gpu` | `src/ex1_add/add_loop_gpu.cu` | Vector addition (Pageable/Pinned, block-size sweep, CPU/OpenMP) | `--ncu` | `3` |
-| `julia_gpu` | `src/ex2_julia/julia_gpu.cu` | Julia set fractal (Pageable/Pinned, block-size sweep) | `--ncu`, `--gui` | `3` |
-| `dot` | `src/ex3_dot/dot.cu` | Dot product with dynamic shared-memory reduction (block-size sweep, CPU/OpenMP) | `--ncu` | `2` |
-| `shared_bitmap` | `src/ex4_shared_bitmap/shared_bitmap.cu` | 2D shared-memory bitmap with tile reversal (2D block-size sweep) | `--ncu`, `--gui` | `2` |
+All examples support Pageable/Pinned host memory, a 5-candidate block-size sweep, CPU/OpenMP comparison, and `--ncu` (`ncu --launch-skip 3`), unless noted otherwise:
+
+| Target | Source | Description | Flags |
+| --- | --- | --- | --- |
+| `add_loop_gpu` | `src/ex1_add/add_loop_gpu.cu` | Vector addition | `--ncu` |
+| `julia_gpu` | `src/ex2_julia/julia_gpu.cu` | Julia set fractal | `--ncu`, `--gui` |
+| `dot` | `src/ex3_dot/dot.cu` | Dot product with dynamic shared-memory reduction | `--ncu` |
+| `shared_bitmap` | `src/ex4_shared_bitmap/shared_bitmap.cu` | 2D shared-memory bitmap with tile reversal (2D block-size sweep) | `--ncu`, `--gui` |
 
 ## Prerequisites
 
@@ -150,9 +152,9 @@ The examples include a CUDA Event sweep across 5 block-size candidates (`{64, 12
 
    ```bat
    set target=dot
-   ncu --section Occupancy --section MemoryWorkloadAnalysis --section LaunchStats --launch-skip <N> --launch-count 5 -f -o build\%target%_ncu .\build\bin\RelWithDebInfo\%target%.exe --ncu
+   ncu --section Occupancy --section MemoryWorkloadAnalysis --section LaunchStats --launch-skip 3 --launch-count 5 -f -o build\%target%_ncu .\build\bin\RelWithDebInfo\%target%.exe --ncu
    ```
 
    - `--ncu` runs 1 launch per block-size candidate (`64`, `128`, `256`, `512`, `1024` threads).
-   - `--launch-skip <N>` skips the initial setup/verification launches before the 5-candidate sweep: use `3` for examples that run `CUDA Warmup` + `Pageable` + `Pinned`, or `2` for examples that run `CUDA Warmup` + `Pageable`.
+   - `--launch-skip 3` skips the initial 3 launches (`CUDA Warmup`, `Pageable`, and `Pinned`), so `--launch-count 5` captures all 5 block-size candidates cleanly.
    - Open `build\%target%_ncu.ncu-rep` in **NVIDIA Nsight Compute** to inspect **Achieved vs. Theoretical Occupancy**, **Memory Throughput (%)**, and **Registers / Shared Memory per Thread**.
