@@ -244,27 +244,11 @@ int main( int argc, char **argv ) {
         run_vector_add( "Pageable", a.data(), b.data(), c.data(), N, blockSize );
     }
 
-    // 2. Pinned (page-locked) host memory (cudaMallocHost)
-    {
-        nvtx3::scoped_range r("Pinned Host Alloc/Free");
-        const size_t bytes = static_cast<size_t>(N) * sizeof(int);
-        int *a = nullptr, *b = nullptr, *c = nullptr;
-        HANDLE_ERROR( cudaMallocHost( (void**)&a, bytes ) );
-        HANDLE_ERROR( cudaMallocHost( (void**)&b, bytes ) );
-        HANDLE_ERROR( cudaMallocHost( (void**)&c, bytes ) );
-
-        run_vector_add( "Pinned", a, b, c, N, blockSize );
-
-        HANDLE_ERROR( cudaFreeHost( a ) );
-        HANDLE_ERROR( cudaFreeHost( b ) );
-        HANDLE_ERROR( cudaFreeHost( c ) );
-    }
-
-    // 3. Sweep block sizes using CUDA Events (100 iterations by default, or 1 launch each with --ncu)
+    // 2. Sweep block sizes using CUDA Events (100 iterations by default, or 1 launch each with --ncu)
     const int iters = ncuMode ? 1 : BENCH_ITERS;
     float gpuBestMs = benchmark_block_sizes( N, iters, !ncuMode );
 
-    // 4. CPU single-thread & OpenMP parallel benchmarks vs. best GPU kernel
+    // 3. CPU single-thread & OpenMP parallel benchmarks vs. best GPU kernel
     printf( "\n--- CPU vs GPU Comparison (%d iterations, N=%d) ---\n", iters, N );
     printf( "  %-24s | avg=%.4f ms | bw=%.1f GB/s | gpu_speedup=1.0x\n",
             "GPU (best kernel)", gpuBestMs,

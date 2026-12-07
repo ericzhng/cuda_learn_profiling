@@ -8,12 +8,13 @@ CUDA exercises and examples built with CMake, linking the bundled OpenGL/GLUT de
 - `src/CMakeLists.txt` — Automatically discovers `*.cu` files under `src/` and creates an executable for each
 - `src/common/` — Shared helper headers (`book.h`, `cpu_anim.h`, `cpu_bitmap.h`, `gpu_anim.h`)
 - `src/ex*/` — CUDA exercise directories (listed under [Examples](#examples))
+- `doc/` — Notes on CUDA hardware, profiling, and [pageable vs. pinned memory](doc/pageable_vs_pinned_memory.md)
 - `extern/GL/` — Bundled GLUT headers, `.lib`, and `.dll` files for Windows (`glut64`/`glut32`)
 - `build/bin/` — Output directory for compiled executables and copied runtime DLLs
 
 ### Examples
 
-All examples support Pageable/Pinned host memory, a 5-candidate block-size sweep, CPU/OpenMP comparison, and `--ncu` (`ncu --launch-skip 3`), unless noted otherwise:
+All examples support a 5-candidate block-size sweep, CPU/OpenMP comparison, and `--ncu` (`ncu --launch-skip 2`), unless noted otherwise:
 
 | Target | Source | Description | Flags |
 | --- | --- | --- | --- |
@@ -116,7 +117,7 @@ Place any new `.cu` file under `src/` (for example, `src/ex3_example/my_kernel.c
 
    ```bat
    set target=dot
-   "C:\Program Files\NVIDIA Corporation\Nsight Systems 2025.3.2\target-windows-x64\nsys.exe" profile --stats=true --force-overwrite=true -o build\%target%_profile .\build\bin\RelWithDebInfo\%target%.exe
+   "C:\Program Files\NVIDIA Corporation\Nsight Systems 2026.5.2\target-windows-x64\nsys.exe" profile --stats=true --force-overwrite=true -o build\%target%_profile .\build\bin\RelWithDebInfo\%target%.exe
    ```
 
    This prints `cuda_api_sum`, `cuda_gpu_kern_sum`, and `cuda_gpu_mem_time_sum` in the terminal and writes `build\%target%_profile.nsys-rep`.
@@ -152,9 +153,9 @@ The examples include a CUDA Event sweep across 5 block-size candidates (`{64, 12
 
    ```bat
    set target=dot
-   ncu --section Occupancy --section MemoryWorkloadAnalysis --section LaunchStats --launch-skip 3 --launch-count 5 -f -o build\%target%_ncu .\build\bin\RelWithDebInfo\%target%.exe --ncu
+   "C:\Program Files\NVIDIA Corporation\Nsight Compute 2026.4.0\target\windows-desktop-win7-x64\ncu.exe" --section Occupancy --section MemoryWorkloadAnalysis --section LaunchStats --launch-skip 2 --launch-count 5 -f -o build\%target%_ncu .\build\bin\RelWithDebInfo\%target%.exe --ncu
    ```
 
    - `--ncu` runs 1 launch per block-size candidate (`64`, `128`, `256`, `512`, `1024` threads).
-   - `--launch-skip 3` skips the initial 3 launches (`CUDA Warmup`, `Pageable`, and `Pinned`), so `--launch-count 5` captures all 5 block-size candidates cleanly.
+   - `--launch-skip 2` skips the initial 2 launches (`CUDA Warmup` and `Pageable`), so `--launch-count 5` captures all 5 block-size candidates cleanly.
    - Open `build\%target%_ncu.ncu-rep` in **NVIDIA Nsight Compute** to inspect **Achieved vs. Theoretical Occupancy**, **Memory Throughput (%)**, and **Registers / Shared Memory per Thread**.

@@ -332,23 +332,11 @@ int main(int argc, char **argv)
     CPUBitmap bitmap(DIM, DIM);
     run_julia("Pageable", bitmap.get_ptr(), DIM, blockSize);
 
-    // 2. Pinned (page-locked) host memory (cudaMallocHost)
-    {
-        nvtx3::scoped_range r("Pinned Host Alloc/Free");
-        const size_t bytes = static_cast<size_t>(DIM) * DIM * 4 * sizeof(unsigned char);
-        unsigned char *h_pinned = nullptr;
-        HANDLE_ERROR(cudaMallocHost((void **)&h_pinned, bytes));
-
-        run_julia("Pinned", h_pinned, DIM, blockSize);
-
-        HANDLE_ERROR(cudaFreeHost(h_pinned));
-    }
-
-    // 3. Sweep block sizes using CUDA Events (100 iterations by default, or 1 launch each with --ncu)
+    // 2. Sweep block sizes using CUDA Events (100 iterations by default, or 1 launch each with --ncu)
     const int iters = ncuMode ? 1 : BENCH_ITERS;
     float gpuBestMs = benchmark_block_sizes(DIM, iters, !ncuMode);
 
-    // 4. CPU single-thread & OpenMP parallel benchmarks vs. best GPU kernel
+    // 3. CPU single-thread & OpenMP parallel benchmarks vs. best GPU kernel
     const size_t bytes = static_cast<size_t>(DIM) * DIM * 4 * sizeof(unsigned char);
     printf("\n--- CPU vs GPU Comparison (%d iterations, DIM=%dx%d) ---\n", iters, DIM, DIM);
     printf("  %-24s | avg=%.4f ms | bw=%.1f GB/s | gpu_speedup=1.0x\n",

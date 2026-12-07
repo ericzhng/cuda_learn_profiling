@@ -286,21 +286,7 @@ int main( int argc, char **argv ) {
         run_dot_product( "Pageable", a.data(), b.data(), N, blockSize );
     }
 
-    // 2. Pinned (page-locked) host memory (cudaMallocHost)
-    {
-        nvtx3::scoped_range r("Pinned Host Alloc/Free");
-        const size_t bytes = static_cast<size_t>(N) * sizeof(float);
-        float *a = nullptr, *b = nullptr;
-        HANDLE_ERROR( cudaMallocHost( (void**)&a, bytes ) );
-        HANDLE_ERROR( cudaMallocHost( (void**)&b, bytes ) );
-
-        run_dot_product( "Pinned", a, b, N, blockSize );
-
-        HANDLE_ERROR( cudaFreeHost( a ) );
-        HANDLE_ERROR( cudaFreeHost( b ) );
-    }
-
-    // 3. Sweep block sizes using CUDA Events (100 iterations by default, or 1 launch each with --ncu)
+    // 2. Sweep block sizes using CUDA Events (100 iterations by default, or 1 launch each with --ncu)
     const int iters = ncuMode ? 1 : BENCH_ITERS;
     float gpuBestMs = benchmark_block_sizes( N, iters, !ncuMode );
 
