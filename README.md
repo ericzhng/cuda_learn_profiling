@@ -22,6 +22,11 @@ All examples support a 5-candidate block-size sweep, CPU/OpenMP comparison, and 
 | `julia_gpu` | `src/ex2_julia/julia_gpu.cu` | Julia set fractal | `--ncu`, `--gui` |
 | `dot` | `src/ex3_dot/dot.cu` | Dot product with dynamic shared-memory reduction | `--ncu` |
 | `shared_bitmap` | `src/ex4_shared_bitmap/shared_bitmap.cu` | 2D shared-memory bitmap with tile reversal (2D block-size sweep) | `--ncu`, `--gui` |
+| `ripple` | `src/ex5_ripple/ripple.cu` | Ripple pattern; `--gui` animates it until Esc (2D block-size sweep) | `--ncu`, `--gui` |
+| `ray` | `src/ex6_ray/ray.cu` | Sphere ray tracer, scene in **constant** memory (2D block-size sweep) | `--ncu`, `--gui` |
+| `ray_noconst` | `src/ex6_ray/ray_noconst.cu` | Same ray tracer, scene in **global** memory (2D block-size sweep) | `--ncu`, `--gui` |
+
+The two ray tracers share `src/ex6_ray/ray_common.h` and render the same scene, so their benchmark output can be compared directly.
 
 ## Prerequisites
 
